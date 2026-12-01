@@ -21,7 +21,6 @@ FIRMAS: tuple[tuple[bytes, str], ...] = (
 )
 
 TIPOS_EJECUTABLES = frozenset({"exe", "elf", "lnk"})
-TIPOS_COMPRIMIDOS = frozenset({"zip", "ooxml", "rar", "7z", "gzip", "png", "jpeg", "gif", "pdf"})
 
 
 def _tipo_zip(datos: bytes) -> str:
