@@ -61,3 +61,29 @@ def test_id_desconocido(cuarentena):
 def test_indice_persiste(peligroso, cuarentena):
     cuarentena.meter(peligroso, analizar_archivo(peligroso))
     assert len(Cuarentena(cuarentena.carpeta).listar()) == 1
+
+
+def test_indice_danado_no_mueve_el_archivo(peligroso, cuarentena):
+    cuarentena.carpeta.mkdir(parents=True)
+    (cuarentena.carpeta / "indice.json").write_text("{roto")
+    with pytest.raises(ErrorCuarentena, match="dañado"):
+        cuarentena.meter(peligroso, analizar_archivo(peligroso))
+    assert peligroso.exists()
+
+
+def test_meter_en_paralelo_no_pierde_entradas(tmp_path, cuarentena):
+    import threading
+    carpeta = tmp_path / "muchos"
+    carpeta.mkdir()
+    rutas = []
+    for i in range(30):
+        r = carpeta / f"f{i}.jpg"
+        r.write_bytes(b"MZ" + bytes(50))
+        rutas.append(r)
+    informe = analizar_archivo(rutas[0])
+    hilos = [threading.Thread(target=cuarentena.meter, args=(r, informe)) for r in rutas]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    assert len(cuarentena.listar()) == 30

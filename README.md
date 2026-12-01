@@ -73,8 +73,10 @@ El umbral de cuarentena por defecto es 50. La nota de un ZIP es la suma de lo qu
 | …que **se ejecutan solas** (`AutoOpen`, `Document_Open`…) | +25 | No hace falta ni pulsar un botón. |
 | …con **funciones peligrosas** (`Shell`, `CreateObject`…) | +20 | Pueden lanzar programas. |
 | …con **direcciones o ejecutables** dentro | +10 | Indicios de descarga. |
-| **PDF con JavaScript** (incluso ofuscado como `/J#61vaScript`) | 35 | Un documento normal no lo necesita. |
-| **PDF con acción automática** (`/OpenAction`, `/AA`) | 15 | Hace algo nada más abrirlo. |
+| **PDF con JavaScript** (incluso ofuscado como `/J#61vaScript`) | 25 | Puede ejecutar código; los formularios lo usan, por eso no basta solo. |
+| **PDF que hace algo al abrirse** (`/OpenAction`) | 15 | Actúa sin que hagas nada. |
+| …y **lo que hace es ejecutar JavaScript** | +15 | El patrón clásico de PDF malicioso. |
+| **PDF con acciones automáticas** (`/AA`) | 5 | Muy habitual en formularios legítimos (Hacienda, bancos). |
 | **PDF que lanza programas** (`/Launch`) | 40 | Intenta ejecutar otra cosa. |
 | **PDF con archivos adjuntos escondidos** | 20 | Puede llevar un ejecutable dentro. |
 | **ZIP con contraseña** | 20 | Así los antivirus no pueden mirar dentro. |
@@ -108,7 +110,7 @@ rule mi_regla
 
 ## Cuarentena
 
-Los archivos apartados se **mueven, nunca se borran**, a `~/.centinela/cuarentena`, sin extensión para que nadie los abra con doble clic. Un índice (`indice.json`) guarda de dónde venían, su nota y su huella SHA-256. `restaurar` no sobrescribe nunca: si ya hay un archivo con ese nombre, avisa.
+Los archivos apartados se **mueven, nunca se borran**, a `~/.centinela/cuarentena`, sin extensión para que nadie los abra con doble clic. Un índice (`indice.json`) guarda de dónde venían, su nota y su huella SHA-256. `restaurar` no sobrescribe nunca: si ya hay un archivo con ese nombre, avisa. Un cerrojo evita que el vigilante y `analizar --cuarentena` se pisen el índice si funcionan a la vez, y lo que ya está en cuarentena nunca se vuelve a meter.
 
 ## Limitaciones
 

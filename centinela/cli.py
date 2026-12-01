@@ -25,24 +25,33 @@ def formatear(informe: Informe, sangria: int = 0) -> list[str]:
 
 
 def _analizar(args: argparse.Namespace, cuarentena: Cuarentena) -> int:
-    from centinela.analizador import analizar_ruta
+    from centinela import analizador
 
     hubo_error = False
     hubo_peligro = False
     resultados = []
     for ruta in args.rutas:
         try:
-            informes = analizar_ruta(Path(ruta))
+            informes = analizador.analizar_ruta(Path(ruta))
         except FileNotFoundError as e:
             print(f"Error: {e}", file=sys.stderr)
+            hubo_error = True
+            continue
+        except OSError as e:  # bloqueado por otro programa, sin permisos...
+            print(f"Error: no se ha podido leer {ruta}: {e.strerror or e}", file=sys.stderr)
             hubo_error = True
             continue
         for informe in informes:
             datos = informe.a_dict()
             if informe.nota >= args.umbral:
                 hubo_peligro = True
-                if args.cuarentena:
-                    datos["cuarentena_id"] = cuarentena.meter(Path(informe.nombre), informe)
+                if args.cuarentena and not cuarentena.contiene(Path(informe.nombre)):
+                    try:
+                        datos["cuarentena_id"] = cuarentena.meter(Path(informe.nombre), informe)
+                    except (OSError, ErrorCuarentena) as e:
+                        print(f"Error: no se ha podido poner en cuarentena {informe.nombre}: {e}",
+                              file=sys.stderr)
+                        hubo_error = True
             resultados.append(datos)
             if not args.json:
                 print("\n".join(formatear(informe)))
@@ -68,14 +77,21 @@ def _vigilar(args: argparse.Namespace, cuarentena: Cuarentena) -> int:
             print("  >> PELIGRO: movido a cuarentena")
         print(flush=True)
 
+    def avisar_error(mensaje: str) -> None:
+        print(f"Error: {mensaje}", file=sys.stderr, flush=True)
+
     print(f"Vigilando {carpeta} (umbral {args.umbral}). Ctrl+C para salir.", flush=True)
-    vigilar(carpeta, cuarentena, args.umbral, avisar)
+    vigilar(carpeta, cuarentena, args.umbral, avisar, avisar_error)
     return 0
 
 
 def _cuarentena(args: argparse.Namespace, cuarentena: Cuarentena) -> int:
     if args.orden == "listar":
-        entradas = cuarentena.listar()
+        try:
+            entradas = cuarentena.listar()
+        except ErrorCuarentena as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
         if not entradas:
             print("La cuarentena está vacía.")
         for e in entradas:

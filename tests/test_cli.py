@@ -55,3 +55,33 @@ def test_cli_restaurar_id_malo(tmp_path, capsys):
 def test_cli_ruta_inexistente(tmp_path, capsys):
     assert main(cq(tmp_path) + ["analizar", str(tmp_path / "no-existe")]) == 1
     assert "No existe" in capsys.readouterr().err
+
+
+def test_cli_archivo_bloqueado_no_revienta(tmp_path, archivos, monkeypatch, capsys):
+    import centinela.analizador as an
+    limpio, _ = archivos
+    original = an.analizar_ruta
+    def falla_en_bloqueado(ruta):
+        if ruta.name == "bloqueado.txt":
+            raise PermissionError(13, "Permiso denegado", str(ruta))
+        return original(ruta)
+    monkeypatch.setattr(an, "analizar_ruta", falla_en_bloqueado)
+    bloqueado = tmp_path / "bloqueado.txt"
+    bloqueado.write_text("x")
+    assert main(cq(tmp_path) + ["analizar", str(bloqueado), str(limpio)]) == 1
+    salida = capsys.readouterr()
+    assert "Permiso denegado" in salida.err
+    assert "carta.txt" in salida.out  # sigue con el siguiente
+
+
+def test_cli_no_recuarentena_la_cuarentena(tmp_path, capsys):
+    # Peligroso por su contenido: sigue puntuando aunque pierda la extensión.
+    peligroso = tmp_path / "script.txt"
+    peligroso.write_bytes(b"powershell -enc AAAA DownloadString certutil -urlcache")
+    main(cq(tmp_path) + ["analizar", "--cuarentena", str(peligroso)])
+    main(cq(tmp_path) + ["analizar", "--cuarentena", str(tmp_path / "cq")])
+    capsys.readouterr()
+    main(cq(tmp_path) + ["cuarentena", "listar"])
+    [linea] = capsys.readouterr().out.strip().splitlines()
+    assert main(cq(tmp_path) + ["cuarentena", "restaurar", linea.split()[0]]) == 0
+    assert peligroso.exists()

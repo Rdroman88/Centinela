@@ -95,3 +95,19 @@ def test_analizar_carpeta(tmp_path):
 def test_ruta_inexistente(tmp_path):
     with pytest.raises(FileNotFoundError):
         analizar_ruta(tmp_path / "no-existe")
+
+
+def test_bomba_anidada_comparte_presupuesto(monkeypatch):
+    # Cada ZIP interior cabe en el límite, pero entre todos lo superan.
+    import centinela.analizador as an
+    monkeypatch.setattr(an, "MAX_DESCOMPRIMIDO", 5000)
+    interiores = {f"parte{i}.zip": hacer_zip({"datos.txt": b"0" * 3000}) for i in range(4)}
+    informe = analizar_bytes("a.zip", hacer_zip(interiores))
+    todos = []
+    def recoger(i):
+        todos.extend(i.hallazgos)
+        for h in i.hijos:
+            recoger(h)
+    recoger(informe)
+    assert any("bomba" in h.motivo for h in todos)
+    assert len(informe.hijos) < 4

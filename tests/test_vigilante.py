@@ -43,3 +43,22 @@ def test_umbral(tmp_path, cuarentena):
     ruta.write_bytes(b"MZ" + b"\x00" * 100)
     procesar(ruta, cuarentena, umbral=101, intervalo=0.01)
     assert ruta.exists()
+
+
+def test_error_inesperado_no_mata_al_vigilante(tmp_path, cuarentena, monkeypatch):
+    import centinela.vigilante as vig
+    errores = []
+    def explota(*a, **k):
+        raise ValueError("boom")
+    monkeypatch.setattr(vig, "procesar", explota)
+    manejador = vig._Manejador(cuarentena, 50, lambda r, i: None, errores.append)
+    manejador._gestionar(str(tmp_path / "x.txt"))  # no debe lanzar
+    assert "boom" in errores[0]
+
+
+def test_ignora_la_propia_cuarentena(tmp_path):
+    cuarentena = Cuarentena(tmp_path / "cq")
+    cuarentena.carpeta.mkdir()
+    ruta = cuarentena.carpeta / "abc123"
+    ruta.write_bytes(b"MZ" + bytes(100))
+    assert procesar(ruta, cuarentena, intervalo=0.01) is None

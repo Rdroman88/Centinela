@@ -26,6 +26,17 @@ MAX_ENTRADA = 25 * MIB
 MAX_ARCHIVO = 200 * MIB
 
 
+class _Presupuesto:
+    """Bytes que aún se pueden descomprimir en TODO el árbol de ZIP (no por ZIP)."""
+
+    def __init__(self) -> None:
+        self.restante = MAX_DESCOMPRIMIDO
+
+    @property
+    def agotado(self) -> bool:
+        return self.restante <= 0
+
+
 def _hallazgo_zip(puntos: int, motivo: str) -> Hallazgo:
     return Hallazgo(puntos, motivo, "zip")
 
@@ -35,7 +46,8 @@ def _bomba() -> Hallazgo:
                              "miles de archivos. No se ha abierto.")
 
 
-def _analizar_zip(datos: bytes, profundidad: int) -> tuple[list[Informe], list[Hallazgo]]:
+def _analizar_zip(datos: bytes, profundidad: int,
+                  presupuesto: _Presupuesto) -> tuple[list[Informe], list[Hallazgo]]:
     try:
         z = zipfile.ZipFile(io.BytesIO(datos))
     except (zipfile.BadZipFile, ValueError, OSError):
@@ -51,9 +63,10 @@ def _analizar_zip(datos: bytes, profundidad: int) -> tuple[list[Informe], list[H
 
         hijos: list[Informe] = []
         hallazgos: list[Hallazgo] = []
-        leido = 0
         cifrado_avisado = False
         for info in entradas:
+            if presupuesto.agotado:  # un ZIP interior ya ha avisado de la bomba
+                break
             if info.flag_bits & 0x1:
                 if not cifrado_avisado:
                     hallazgos.append(_hallazgo_zip(20, "ZIP con contraseña: técnica habitual "
@@ -65,20 +78,23 @@ def _analizar_zip(datos: bytes, profundidad: int) -> tuple[list[Informe], list[H
                 continue
             try:
                 with z.open(info) as f:
-                    contenido = f.read(MAX_ENTRADA + 1)
+                    contenido = f.read(min(MAX_ENTRADA, presupuesto.restante) + 1)
             except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError, OSError):
                 hallazgos.append(_hallazgo_zip(0, f"No se ha podido leer {info.filename}: entrada dañada."))
                 continue
-            leido += len(contenido)
-            if len(contenido) > MAX_ENTRADA or leido > MAX_DESCOMPRIMIDO:
-                # El tamaño declarado mentía: es una bomba.
+            presupuesto.restante -= len(contenido)
+            if len(contenido) > MAX_ENTRADA or presupuesto.agotado:
+                # El tamaño declarado mentía, o entre todos los ZIP se pasan: es una bomba.
+                presupuesto.restante = 0
                 return hijos, hallazgos + [_bomba()]
-            hijos.append(analizar_bytes(info.filename, contenido, profundidad + 1))
+            hijos.append(analizar_bytes(info.filename, contenido, profundidad + 1,
+                                        _presupuesto=presupuesto))
         return hijos, hallazgos
 
 
 def analizar_bytes(nombre: str, datos: bytes, profundidad: int = 0,
-                   sha256: str | None = None, tamano: int | None = None) -> Informe:
+                   sha256: str | None = None, tamano: int | None = None,
+                   _presupuesto: _Presupuesto | None = None) -> Informe:
     tipo = detectar_tipo(datos)
     nombre_base = PurePosixPath(nombre.replace("\\", "/")).name
     hallazgos: list[Hallazgo] = []
@@ -86,7 +102,7 @@ def analizar_bytes(nombre: str, datos: bytes, profundidad: int = 0,
         hallazgos += detector(nombre_base, datos, tipo)
     hijos: list[Informe] = []
     if tipo == "zip":
-        hijos, extra = _analizar_zip(datos, profundidad)
+        hijos, extra = _analizar_zip(datos, profundidad, _presupuesto or _Presupuesto())
         hallazgos += extra
     return Informe(
         nombre=nombre,
