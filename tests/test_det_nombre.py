@@ -6,8 +6,8 @@ def puntos(hallazgos):
 
 
 def test_rlo():
-    # "factura‮fdp.exe" se ve como "facturaexe.pdf" en el explorador
-    assert 50 in puntos(analizar_nombre("factura‮fdp.exe", b"MZ", "exe"))
+    # "factura<RLO>fdp.exe" se ve como "facturaexe.pdf" en el explorador
+    assert 50 in puntos(analizar_nombre("factura" + chr(0x202E) + "fdp.exe", b"MZ", "exe"))
 
 
 def test_doble_extension():

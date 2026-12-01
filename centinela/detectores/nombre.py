@@ -5,7 +5,7 @@ from __future__ import annotations
 from centinela.modelo import Hallazgo
 from centinela.tipos import TIPOS_EJECUTABLES
 
-RLO = "‮"
+RLO = chr(0x202E)  # RIGHT-TO-LEFT OVERRIDE
 
 EXT_EJECUTABLES = frozenset({
     "exe", "scr", "com", "pif", "bat", "cmd", "js", "jse", "vbs", "vbe",
